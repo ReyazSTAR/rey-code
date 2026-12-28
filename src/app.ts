@@ -1,6 +1,9 @@
+import type { Abstraction } from "./abstractions";
 import { dependencies } from "./goals";
 import {
   knowledge,
+  changeRules,
+  undoRules,
   fresh,
   vocabulary,
   propose,
@@ -271,6 +274,7 @@ function inspect(s: Solution, open = false) {
           a,
         )
       : "") +
+    (s.abstraction ? section("Learned operation", s.abstraction) : "") +
     section("Task decomposition", dependencies(s.plan)) +
     section("AST", s.plan.program ?? tree(s.plan)) +
     section("Candidate comparison", s.comparison ?? []) +
@@ -318,7 +322,21 @@ function manage() {
   const words = Object.entries(vocabulary(learned));
   other.insertAdjacentHTML(
     "afterbegin",
-    '<section class="inspect"><h3>Vocabulary</h3>' +
+    `<section class="inspect"><h3>Learned operations · ${learned.rules.length}</h3>
+    <button id="reuse">Learning and reuse · ${learned.reuse ? "On" : "Off"}</button>
+    <button id="undoRule" ${learned.previousRules ? "" : "disabled"}>Undo last operation change</button>
+    <p>Try three different constants, such as “multiply each number by 4”, then 5 and 6. Patterns must reduce the number of candidates checked in a trial. Reuse applies to example searches.</p>` +
+      learned.rules
+        .map(
+          (
+            r,
+            i,
+          ) => `<details><summary>${esc(r.id)} v${r.version} · ${esc(r.ops.join(" → "))} · ${r.cost.without} → ${r.cost.with} trial candidates</summary>
+    <pre>${esc(JSON.stringify(r, null, 2))}</pre>
+    <button data-delete-rule="${i}">Delete operation</button></details>`,
+        )
+        .join("") +
+      "<h3>Vocabulary</h3>" +
       words
         .map(
           ([w, op], i) =>
@@ -333,7 +351,13 @@ function manage() {
         .join("") +
       '<button id="rollback">Undo vocabulary change</button><button id="export">Export knowledge</button><label>Import knowledge <input type="file" id="import" accept=".json"></label><button id="erase">Forget all knowledge</button>' +
       "<details><summary>Strategies · [success, failure] and history</summary><pre>" +
-      esc(JSON.stringify(learned, null, 2)) +
+      esc(
+        JSON.stringify(
+          { ...learned, rules: undefined, previousRules: undefined },
+          null,
+          2,
+        ),
+      ) +
       "</pre></details>" +
       "<details><summary>Conversation versions</summary>" +
       versions
@@ -355,6 +379,24 @@ function manage() {
     controls();
     navigate(page);
   };
+  on("#reuse", () => {
+    learned.reuse = !learned.reuse;
+    refresh();
+  });
+  on("#undoRule", () => {
+    undoRules(learned);
+    refresh();
+  });
+  other.querySelectorAll<HTMLElement>("[data-delete-rule]").forEach(
+    (b) =>
+      (b.onclick = () => {
+        changeRules(
+          learned,
+          learned.rules.filter((_, i) => i !== Number(b.dataset.deleteRule)),
+        );
+        refresh();
+      }),
+  );
   other.querySelectorAll<HTMLElement>("[data-forget]").forEach(
     (b) =>
       (b.onclick = () => {
@@ -823,7 +865,18 @@ function submit(prompt = input.value.trim()) {
       parse(prompt, context, vocabulary(learned));
     pending = {
       prompt,
-      job: { task, memory: memory.map((e) => e.plan), mode, skip: 0 },
+      job: {
+        task,
+        memory: memory.map((e) => e.plan),
+        mode,
+        skip: 0,
+        ...(learned.reuse
+          ? {
+              rules: learned.rules,
+              evidence: memory.slice(0, 64).map((e) => e.pairs),
+            }
+          : {}),
+      },
     };
     start();
   } catch (e) {
@@ -862,7 +915,7 @@ function start() {
   worker.onmessage = async ({
     data: r,
   }: {
-    data: Result | number | { error: string };
+    data: (Result & { discovered?: Abstraction }) | number | { error: string };
   }) => {
     if (typeof r === "number") {
       job.skip = r;
@@ -879,6 +932,26 @@ function start() {
     runs++;
     attempts += r.tried - offset;
     execs += r.executed;
+    if (job.rules === learned.rules && learned.reuse) {
+      for (const rule of learned.rules) {
+        rule.attempts += r.usage[rule.id] ?? 0;
+        if ("solution" in r && r.solution.abstraction?.id === rule.id)
+          rule.successes++;
+      }
+      if (
+        r.discovered &&
+        changeRules(learned, [...learned.rules, r.discovered])
+      )
+        message(
+          "Learned " +
+            esc(r.discovered.id) +
+            " · " +
+            r.discovered.cost.without +
+            " → " +
+            r.discovered.cost.with +
+            " candidates in a transfer trial. Inspect in Knowledge.",
+        );
+    }
     record(
       learned,
       job.failure ? "repair" : job.task.plan ? "command" : "examples",
@@ -898,7 +971,7 @@ function start() {
     pending = undefined;
     halt();
     const s = r.solution;
-    if (s.reused) reuses++;
+    if (s.reused && !s.abstraction) reuses++;
     if (context && current) {
       versions.push(current);
       if (versions.length > 32) versions.shift();
@@ -914,9 +987,14 @@ function start() {
       job.task.plan
         ? "Parsed " + job.task.input + " input"
         : "Read " + s.pairs.length + " examples",
-      s.reused
-        ? "Reused a verified plan"
-        : "Composed " + (s.plan.ops.join(" → ") || "identity"),
+      s.abstraction
+        ? "Applied learned " +
+          s.abstraction.id +
+          " with constant " +
+          s.abstraction.n
+        : s.reused
+          ? "Reused a verified plan"
+          : "Composed " + (s.plan.ops.join(" → ") || "identity"),
       "Generated JavaScript",
       "Passed all " + s.pairs.length + " tests",
     ];

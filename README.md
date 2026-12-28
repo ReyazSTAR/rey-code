@@ -75,3 +75,9 @@ Phase 2 adds confirmed vocabulary, reusable arithmetic fragments, activity count
 Download Rey-Code.html and open it in a browser that allows local HTML and JavaScript. The file embeds the fonts, editor, engine, worker and styles. It requires no preview account or server. Browser settings can restrict local storage on file URLs. Download important functions before closing. Use the hosted build for PWA installation.
 
 Rebuild with `npm run standalone`. Run `STANDALONE=1 npm run test:browser` to test the file in Chromium with networking disabled and a test origin serving only the HTML document.
+
+## Learning operations offline
+
+Send `multiply each number by 4`, `multiply each number by 5` and `multiply each number by 6` separately. Then try `[[[2,3],[34,51]],[[0,-1],[0,-17]]]`. The reasoning panel identifies a learned operation when it supplies the solution. Array arithmetic is built in. The engine learns which parameterized structure to try from verified programs.
+
+Open **Knowledge** to inspect the source bindings, tests, trial candidate counts and usage. You can turn learning and reuse off, delete an operation or undo the last operation change. Verified solutions remain available with reuse turned off. See [3B measurements and limits](PROGRESS.md#3b--discover-and-reuse-abstractions).

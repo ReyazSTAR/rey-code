@@ -1,3 +1,4 @@
+import { discover } from "./discover";
 import { parse } from "./parser";
 import { show } from "./ir";
 import { run } from "./search";
@@ -24,7 +25,10 @@ self.onmessage = ({ data }) => {
       self.postMessage(verified);
       return;
     }
-    self.postMessage(run(data, (n) => self.postMessage(n)));
+    const result = run(data, (n) => self.postMessage(n));
+    const discovered =
+      "solution" in result ? discover(data, result.solution) : undefined;
+    self.postMessage({ ...result, discovered });
   } catch (e) {
     self.postMessage({ error: String(e) });
   }

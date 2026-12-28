@@ -127,6 +127,27 @@ export function planRequest(
   if (continuation && !previous)
     throw Error("Ambiguous request. Start with a function first.");
   const clause = continuation ? s.slice(5) : s;
+  const mapping = clause.match(
+    /^(?:multiply each (?:number|element|item)(?: in (?:an |the )?array)? by (-?\d+(?:\.\d+)?)|(add|subtract) (-?\d+(?:\.\d+)?) (?:to|from) each (?:number|element|item)(?: in (?:an |the )?array)?)$/,
+  );
+  if (mapping) {
+    const p: Program = continuation
+      ? expand(previous!)
+      : {
+          name: name ?? "transform",
+          params: [{ id: "numbers", type: "number[]" }],
+          body: [{ do: "return", value: ref("numbers") }],
+        };
+    const end = p.body.at(-1)!;
+    if (end.do !== "return") throw Error("Unsupported mapping");
+    const op = mapping[1] ? "*" : mapping[2] === "add" ? "+" : "-";
+    end.value = call(
+      "map" + op,
+      end.value,
+      lit(Number(mapping[1] ?? mapping[3])),
+    );
+    return programTask(p);
+  }
   const adjustment = clause.match(
     /^(add|subtract) (-?\d+(?:\.\d+)?|[a-z]+)(?: (?:to|from) (?:a number|it|the result))?$/,
   );

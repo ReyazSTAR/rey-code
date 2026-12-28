@@ -69,6 +69,14 @@ for (const [name, fn] of Object.entries({
       "(" + x + " " + (name === "concat" ? "+" : name) + " " + y + ")",
   };
 }
+for (const op of ["+", "-", "*"]) {
+  ops["map" + op] = {
+    inputs: ["number[]", "number"],
+    type: "number[]",
+    apply: (xs: number[], n: number) => xs.map((x) => ops[op].apply(x, n)),
+    emit: (xs, n) => xs + ".map(item => item " + op + " " + n + ")",
+  };
+}
 ops.repeat = {
   inputs: ["string", "number"],
   type: "string",

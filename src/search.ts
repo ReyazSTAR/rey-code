@@ -1,3 +1,4 @@
+import { applications, mappings, type Abstraction } from "./abstractions";
 import { repairs, diagnose, type Failure } from "./repair";
 import { expressions } from "./enumerate";
 import { argsFor } from "./program";
@@ -26,6 +27,8 @@ export type Job = {
   mode: Mode;
   skip: number;
   failure?: Failure;
+  rules?: Abstraction[];
+  evidence?: Task["pairs"][];
 };
 export function* enumerate({ task, memory }: Job): Generator<Plan> {
   const { input, plan, pairs } = task;
@@ -65,6 +68,7 @@ export function* enumerate({ task, memory }: Job): Generator<Plan> {
     if (!known.has(show(plan.ops))) yield plan;
     return;
   }
+  yield* mappings(task);
   const target = pairs.find((p) => p[1] !== null)?.[1];
   const edges = Object.entries(graph);
   const reachable = new Map<string, boolean>();
@@ -138,6 +142,8 @@ export function run(job: Job, report: (n: number) => void) {
       0,
     );
   let repair: string | undefined;
+  const matches = new WeakMap<Plan, { id: string; n: number }>();
+  const usage: Record<string, number> = {};
   function* candidates() {
     if (job.failure && job.task.plan) {
       try {
@@ -154,6 +160,10 @@ export function run(job: Job, report: (n: number) => void) {
       yield* enumerate(job);
       return;
     }
+    for (const { plan, id, n } of applications(job.task, job.rules ?? [])) {
+      matches.set(plan, { id, n });
+      yield plan;
+    }
     let frontier: Plan[] = [];
     for (const p of enumerate(job)) {
       frontier.push(p);
@@ -167,6 +177,7 @@ export function run(job: Job, report: (n: number) => void) {
   const stats = () => ({
     tried,
     executed,
+    usage,
     elapsed: performance.now() - started,
   });
   for (const plan of candidates()) {
@@ -178,6 +189,8 @@ export function run(job: Job, report: (n: number) => void) {
       return { ...stats(), reason: "Budget reached" };
     tried++;
     if (tried > job.skip + 1 && (tried - 1) % 100 === 0) report(tried - 1);
+    const match = matches.get(plan);
+    if (match) usage[match.id] = (usage[match.id] ?? 0) + 1;
     let score = 0;
     for (const [x, y] of pairs) {
       const v = interpret(plan, x);
@@ -222,6 +235,7 @@ export function run(job: Job, report: (n: number) => void) {
         ...stats(),
         solution: {
           comparison,
+          abstraction: match,
           repair,
           diagnostic: job.failure ? diagnose(job.task, job.failure) : undefined,
           analysis: job.task.analysis,

@@ -1,3 +1,4 @@
+import { patternKey, type Abstraction } from "./abstractions";
 import { graph, type Plan } from "./ir";
 import { parse } from "./parser";
 import { bytes } from "./memory";
@@ -6,6 +7,9 @@ type Rule = { word: string; op: string | null };
 export function fresh() {
   return {
     version: 2,
+    reuse: true,
+    rules: [] as Abstraction[],
+    previousRules: undefined as Abstraction[] | undefined,
     changes: [] as Rule[],
     counts: { command: [0, 0], examples: [0, 0], repair: [0, 0] },
     failures: [] as string[],
@@ -97,7 +101,7 @@ export function knowledge(write?: Knowledge): Promise<Knowledge> {
         : store.get("learning-v2");
       tx.oncomplete = () => {
         db.close();
-        resolve(write ?? req.result ?? fresh());
+        resolve(write ?? { ...fresh(), ...req.result });
       };
       tx.onabort = () => {
         db.close();
@@ -105,4 +109,21 @@ export function knowledge(write?: Knowledge): Promise<Knowledge> {
       };
     };
   });
+}
+
+export function changeRules(k: Knowledge, next: Abstraction[]) {
+  if (
+    next.length > 12 ||
+    new Set(next.map(patternKey)).size !== next.length ||
+    bytes(next) > 40000
+  )
+    return false;
+  k.previousRules = k.rules;
+  k.rules = next;
+  return true;
+}
+export function undoRules(k: Knowledge) {
+  if (!k.previousRules) return;
+  k.rules = k.previousRules;
+  k.previousRules = undefined;
 }
