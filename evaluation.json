@@ -1,0 +1,22 @@
+{
+  "seed": 47981,
+  "heldout": {
+    "total": 48,
+    "parsed": 48,
+    "correct": 48
+  },
+  "repairCases": 6,
+  "repairs": 5,
+  "regenerated": 1,
+  "rejections": [
+    13,
+    13
+  ],
+  "candidates": 1382,
+  "generated": 54,
+  "workerAlgorithmMs": 59.237,
+  "storedEntries": 52,
+  "serializedBytes": 67141,
+  "nodeHeapSampleBytes": 12644296,
+  "failures": []
+}

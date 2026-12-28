@@ -1,3 +1,6 @@
+import { repairs, diagnose, type Failure } from "./repair";
+import { expressions } from "./enumerate";
+import { argsFor } from "./program";
 import {
   type Plan,
   type Value,
@@ -17,12 +20,39 @@ export const modes = {
   Unlimited: [Infinity, Infinity],
 };
 export type Mode = keyof typeof modes;
-export type Job = { task: Task; memory: Plan[]; mode: Mode; skip: number };
+export type Job = {
+  task: Task;
+  memory: Plan[];
+  mode: Mode;
+  skip: number;
+  failure?: Failure;
+};
 export function* enumerate({ task, memory }: Job): Generator<Plan> {
   const { input, plan, pairs } = task;
+  if (plan?.program) {
+    yield plan;
+    return;
+  }
+  if (!plan)
+    for (const entry of memory) {
+      const p = entry.program;
+      if (
+        p &&
+        p.params.length === (task.arity ?? 1) &&
+        p.params.every((a) => a.type === "number") &&
+        (task.arity || input === "number") &&
+        entry.ops.every((o) => ["+", "-", "*", "/", "return"].includes(o))
+      )
+        yield entry;
+    }
+  if (task.arity) {
+    yield* expressions(task, memory);
+    return;
+  }
   const known = new Set<string>();
   for (const p of memory) {
     if (
+      p.program ||
       p.input !== input ||
       (plan && show(plan.ops) !== show(p.ops)) ||
       known.has(show(p.ops))
@@ -36,14 +66,31 @@ export function* enumerate({ task, memory }: Job): Generator<Plan> {
     return;
   }
   const target = pairs.find((p) => p[1] !== null)?.[1];
+  const edges = Object.entries(graph);
+  const reachable = new Map<string, boolean>();
+  function compatible(type: string, depth: number): boolean {
+    if (!depth) return target == null || kind(target) === type;
+    const key = type + ":" + depth;
+    if (!reachable.has(key))
+      reachable.set(
+        key,
+        edges.some(([, e]) => e.from === type && compatible(e.to, depth - 1)),
+      );
+    return reachable.get(key)!;
+  }
   function* walk(p: Plan, type: string, depth: number): Generator<Plan> {
     if (!depth) {
       if ((target == null || kind(target) === type) && !known.has(show(p.ops)))
         yield p;
       return;
     }
-    for (const [op, e] of Object.entries(graph)) {
-      if (e.from !== type || (depth > 1 && e.to === "boolean")) continue;
+    for (const [op, e] of edges) {
+      if (
+        e.from !== type ||
+        !compatible(e.to, depth - 1) ||
+        (depth > 1 && e.to === "boolean")
+      )
+        continue;
       if (
         p.ops.at(-1) === op &&
         [
@@ -59,7 +106,11 @@ export function* enumerate({ task, memory }: Job): Generator<Plan> {
       yield* walk({ input, ops: [...p.ops, op] }, e.to, depth - 1);
     }
   }
-  for (let d = 0; d <= 6; d++) yield* walk({ input, ops: [] }, input, d);
+  for (let d = 0; d <= 6; d++) {
+    yield* walk({ input, ops: [] }, input, d);
+    if (d === 2 && input === "number" && typeof target === "number")
+      yield* expressions(task, memory);
+  }
 }
 export function run(job: Job, report: (n: number) => void) {
   const started = performance.now(),
@@ -69,12 +120,56 @@ export function run(job: Job, report: (n: number) => void) {
     executed = 0,
     best = -1,
     stale = 0;
+  const comparison: { ops: string[]; passed: number; cost: number }[] = [];
+  const use = new Map<string, number>();
+  for (const p of job.memory)
+    for (const op of p.ops) use.set(op, (use.get(op) ?? 0) + 1);
+  const cost = (p: Plan) =>
+    p.ops.reduce(
+      (sum, op) =>
+        sum +
+        1 +
+        (["descending", "ascending", "distinct"].includes(op)
+          ? 4
+          : graph[op]?.from === "number[]" || op === "/"
+            ? 2
+            : 0) +
+        1 / (1 + (use.get(op) ?? 0)),
+      0,
+    );
+  let repair: string | undefined;
+  function* candidates() {
+    if (job.failure && job.task.plan) {
+      try {
+        for (const edit of repairs(job.task, job.failure)) {
+          repair = edit.reason;
+          yield edit.plan;
+        }
+      } catch {
+        /* an unexpandable plan can still be regenerated */
+      }
+      repair = "Regenerate verified plan";
+    }
+    if (job.task.plan) {
+      yield* enumerate(job);
+      return;
+    }
+    let frontier: Plan[] = [];
+    for (const p of enumerate(job)) {
+      frontier.push(p);
+      if (frontier.length === 12) {
+        yield* frontier.sort((a, b) => cost(a) - cost(b));
+        frontier = [];
+      }
+    }
+    yield* frontier.sort((a, b) => cost(a) - cost(b));
+  }
   const stats = () => ({
     tried,
     executed,
     elapsed: performance.now() - started,
   });
-  for (const plan of enumerate(job)) {
+  for (const plan of candidates()) {
     if (tried < job.skip) {
       tried++;
       continue;
@@ -88,21 +183,48 @@ export function run(job: Job, report: (n: number) => void) {
       const v = interpret(plan, x);
       if (valid(v) && show(v) === show(y)) score++;
     }
+    if (comparison.length < 6 || score > best)
+      comparison.push({
+        ops: plan.ops,
+        passed: score,
+        cost: Number(cost(plan).toFixed(3)),
+      });
     if (score > best) {
       best = score;
       stale = 0;
     } else stale++;
     if (stale >= 5000) return { ...stats(), reason: "Search stagnated" };
     if (score !== pairs.length) continue;
+    if (
+      job.failure &&
+      job.failure.actual.length === pairs.length &&
+      job.failure.actual.every((v, i) => show(v) === show(pairs[i][1]))
+    )
+      return {
+        ...stats(),
+        reason: "Unsupported repair without a counterexample",
+      };
     const source = javascript.generate(plan, pairs[0]),
       name = nameOf(plan);
-    const fn = new Function('"use strict";\n' + source + "\nreturn " + name)();
+    const logs: Value[] = [];
+    const fn = new Function(
+      "console",
+      '"use strict";\n' + source + "\nreturn " + name,
+    )({ log: (x: Value) => logs.push(x) });
     executed++;
-    const actual: Value[] = pairs.map(([x]) => fn(x));
+    const actual: Value[] = pairs.map(([x]) => {
+      logs.length = 0;
+      const v = plan.program ? fn(...argsFor(plan.program, x)) : fn(x);
+      return v === undefined ? (logs.length === 1 ? logs[0] : [...logs]) : v;
+    });
     if (actual.every((v, i) => valid(v) && show(v) === show(pairs[i][1])))
       return {
         ...stats(),
         solution: {
+          comparison,
+          repair,
+          diagnostic: job.failure ? diagnose(job.task, job.failure) : undefined,
+          analysis: job.task.analysis,
           source,
           name,
           plan,

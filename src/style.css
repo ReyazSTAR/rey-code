@@ -691,3 +691,23 @@ input {
     padding-block: 8px;
   }
 }
+.inspect {
+  margin: 12px 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.inspect summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+.inspect pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 260px;
+  overflow: auto;
+  font-size: 11px;
+}
+.inspect input {
+  max-width: 100%;
+}

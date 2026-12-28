@@ -1,3 +1,4 @@
+import { type Program, emitProgram, executeProgram } from "./program";
 export type Value = number | string | boolean | number[] | null;
 export type Kind = "number" | "number[]" | "string" | "boolean" | "null";
 export type Pair = [Value, Value];
@@ -81,6 +82,21 @@ export const graph: Record<string, Edge> = {
     emit: (x) => x + ".length",
     description: "count UTF-16 units",
   },
+  distinct: array(
+    (a) => [...new Set(a)],
+    "filter((v,i,a) => a.indexOf(v) === i)",
+    "remove duplicates",
+  ),
+  descending: array(
+    (a) => [...a].sort((x, y) => y - x),
+    "slice().sort((a,b) => b-a)",
+    "sort descending",
+  ),
+  ascending: array(
+    (a) => [...a].sort((x, y) => x - y),
+    "slice().sort((a,b) => a-b)",
+    "sort ascending",
+  ),
   positive: array(
     (a) => a.filter((n) => n > 0),
     "filter(n => n > 0)",
@@ -140,7 +156,7 @@ export const graph: Record<string, Edge> = {
     ]),
   ),
 };
-export type Plan = { input: Kind; ops: string[] };
+export type Plan = { input: Kind; ops: string[]; program?: Program };
 export type Node = { type: Kind; op?: string; child?: Node; nullable: boolean };
 export function tree(p: Plan) {
   let t: Node = { type: p.input, nullable: false };
@@ -158,19 +174,23 @@ export function tree(p: Plan) {
   return t;
 }
 export function interpret(p: Plan, v: Value) {
+  if (p.program) return executeProgram(p.program, v) as Value;
   for (const op of p.ops) if (v !== null) v = graph[op].apply(v);
   return v;
 }
 export const nameOf = (p: Plan) =>
-  [...p.ops]
+  p.program?.name ??
+  ([...p.ops]
     .reverse()
     .map((x, i) => (i ? x[0].toUpperCase() + x.slice(1) : x))
-    .join("") || "identity";
+    .join("") ||
+    "identity");
 export interface Backend {
   generate(p: Plan, sample: Pair): string;
 }
 export const javascript: Backend = {
   generate(p, [input, output]) {
+    if (p.program) return emitProgram(p.program);
     const root = tree(p),
       name = nameOf(p),
       arg =

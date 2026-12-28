@@ -1,6 +1,8 @@
 # Rey Code
 
-A local TypeScript coding workspace for single-input JavaScript functions. The engine uses grammar rules, typed composition, a reference interpreter and bounded search. It has no model weights, external AI calls, API keys, telemetry or runtime dependencies on a backend.
+A local TypeScript coding workspace for JavaScript functions with zero, one or multiple inputs. The engine uses grammar rules, typed composition, a reference interpreter and bounded search. It has no model weights, external AI calls, API keys, telemetry or runtime dependencies on a backend.
+
+See [Phase 2 architecture, examples and results](PHASE2.md). Open **Rey-Code.html** in a browser that allows JavaScript and blob workers to use the single-file edition.
 
 ## Run and verify
 
@@ -45,7 +47,7 @@ Use two to 32 distinct examples with consistent types. Repeated inputs with conf
 
 2. [ir.ts](src/ir.ts) models types as graph vertices and primitives as directed edges. A plan is an input kind and ordered operations. The tree builder infers each node's output and propagates nullable extrema. An interpreter provides expected values for language requests on fixed fixtures. A separate emitter walks the AST and produces JavaScript. Those fixture checks validate the emitter against the interpreter. They cannot prove the parser understood the user. Independent held-out tests address that gap.
 3. [search.ts](src/search.ts) follows the requested plan for commands. Example synthesis tries compatible saved plans in recency order, then enumerates shortest typed compositions first, including identity. It prunes duplicate plans, redundant adjacent operations and incompatible types. Partial example scores drive stagnation detection. Only exact matches advance to generated JavaScript execution. All outputs must match before a solution can be stored.
-4. [worker.ts](src/worker.ts) runs search and generated JavaScript off the main thread. Only engine-produced expressions with serialized JSON data enter this evaluator. [runner.ts](src/runner.ts) runs manual edits in a disposable worker inside a sandboxed, opaque-origin iframe with a restrictive content policy. The host tears it down after 1.8 seconds. Browser isolation is best effort. Avoid malicious code, excessive allocation and sensitive data. Edited code is never trusted for learning. **Repair** replaces a failing edit by emitting the verified plan again and rerunning its suite. It does not infer patches to arbitrary source.
+4. [worker.ts](src/worker.ts) runs search and generated JavaScript off the main thread. Only engine-produced expressions with serialized JSON data enter this evaluator. [runner.ts](src/runner.ts) runs manual edits in a disposable worker inside a sandboxed, opaque-origin iframe with a restrictive content policy. The host tears it down after 1.8 seconds. Browser isolation is best effort. Avoid malicious code, excessive allocation and sensitive data. Edited code is never trusted for learning. **Repair** tests bounded expression changes and can fall back to restoring the verified plan. Save manual edits first.
 5. [memory.ts](src/memory.ts) stores verified examples, outputs, source, plan, prompt, time and verification count in IndexedDB. Deduplication by input type and operation sequence retains the latest suite. Reuse requires fresh verification against new examples. The least frequently verified entry, oldest on ties, is evicted first. Data stays in the current browser origin. Clearing site data removes both solutions and offline assets.
 6. [app.ts](src/app.ts) connects CodeMirror, the worker controller and the mobile workspace. Search time is measured inside the worker. Manual run time includes launching the sandbox. The dashboard counts completed searches, including budget-limited slices. Interrupted work is excluded. Preview evaluates functions only. There is no HTML project runtime.
 
@@ -60,13 +62,13 @@ Use two to 32 distinct examples with consistent types. Repeated inputs with conf
 
 Time is checked between candidates. The host terminates a search after 30 seconds in every mode. Browser throttling can delay timers. Example enumeration stops at six operations, explicit commands at twelve. Previously saved plans can be longer than six. After 5,000 candidates without score improvement a slice pauses. Stop terminates the worker. Resume replays the deterministic enumeration to its last checkpoint, skipping completed evaluations. Checkpoints are in memory every 100 candidates and at slice boundaries. Refresh or a new request discards them. Idle pages run no search loop.
 
-The knowledge budget is 100,000,000 bytes of UTF-8 JSON, capped at 512 entries. IndexedDB overhead and the app cache are separate. Storage eviction and browser quotas can reduce availability. The 128 MB working memory target is advisory. Streaming enumeration, bounded inputs, a limited chat history and disposable workers reduce pressure. The performance panel reports heap estimates where available. Browsers do not provide reliable per-worker heap caps or complete cross-browser accounting.
+The knowledge ceiling is 100,000,000 bytes of UTF-8 JSON. Earlier eviction limits keep the active verified store within 12 MB and 512 entries. IndexedDB overhead and the app cache are separate. Storage eviction and browser quotas can reduce availability. The 128 MB working memory target is advisory. Streaming enumeration, bounded inputs, a limited chat history and disposable workers reduce pressure. The performance panel reports heap estimates where available. Browsers do not provide reliable per-worker heap caps or complete cross-browser accounting.
 
 ## Extension points
 
 Add operations to the graph with both reference semantics and a backend emitter. Extend the grammar, then add unseen composition and boundary tests. For a second target, move emitter functions into a backend-specific table and supply a matching isolated runner. No WebAssembly is needed for the current primitives.
 
-This is Phase 1. Saved plan reuse and frequency-based eviction are the current learning mechanisms. Automatic abstraction discovery, generalized source repair, strategy mutation and recursive self-improvement are future work. A later strategy evaluator should keep budgets, versioned regression suites and acceptance criteria outside candidate control. Compare verified coverage and measured costs, reject regressions, retain prior versions and support rollback before enabling any automatic strategy replacement.
+Phase 2 adds confirmed vocabulary, reusable arithmetic fragments, activity counts and bounded repairs. The engine cannot modify its own implementation.
 
 ## Single-file edition
 

@@ -9,8 +9,14 @@ import {
   kind,
   show,
 } from "./ir";
-export type Task = { input: Kind; pairs: Pair[]; plan?: Plan };
-const fixtures: Partial<Record<Kind, Pair[number][]>> = {
+export type Task = {
+  input: Kind;
+  pairs: Pair[];
+  plan?: Plan;
+  analysis?: ReturnType<typeof analyze>;
+  arity?: number;
+};
+export const fixtures: Partial<Record<Kind, Pair[number][]>> = {
   "number[]": [
     [1, -2, 3, 4, -5],
     [-1, -2, -3],
@@ -92,7 +98,7 @@ function examples(s: string): Task {
     throw Error("Ambiguous examples. Give at least two distinct inputs.");
   return { input, pairs };
 }
-export function parse(raw: string, previous?: Plan): Task {
+function legacy(raw: string, previous?: Plan): Task {
   if (raw.length > 12000) throw Error("Unsupported request size.");
   let s = raw.trim().replace(/^.*?\bexamples?\s*:\s*/i, "");
   if (/->|=>|→|^\[/.test(s)) return examples(s);
@@ -204,4 +210,46 @@ export function parse(raw: string, previous?: Plan): Task {
   if (pairs.some((p) => !valid(p[1])))
     throw Error("Unsupported result size or numeric overflow.");
   return { input: input!, plan, pairs };
+}
+import { analyze } from "./language";
+import { planRequest } from "./planner";
+export function parse(
+  raw: string,
+  previous?: Plan,
+  learned: Record<string, string> = {},
+): Task {
+  if (raw.length > 12000) throw Error("Unsupported request size.");
+  const multi = raw.match(
+    /^(?:multiple inputs?|inputs?|multi|arguments)\s*:\s*(.+)$/is,
+  );
+  if (multi) {
+    const task = examples(multi[1]),
+      first = task.pairs[0][0];
+    if (
+      !Array.isArray(first) ||
+      first.length < 2 ||
+      first.length > 6 ||
+      task.pairs.some(
+        ([x, y]) =>
+          !Array.isArray(x) ||
+          x.length !== first.length ||
+          typeof y !== "number",
+      )
+    )
+      throw Error("Unsupported tuple examples");
+    return { ...task, arity: first.length };
+  }
+  if (
+    /^(?:\[|examples?\s*:)/i.test(raw.trim()) ||
+    (/->|=>|→/.test(raw) &&
+      !/^.*\b(?:say|says|return|returns|print)\s+["']/i.test(raw))
+  )
+    return legacy(raw, previous);
+  const analysis = analyze(raw, learned);
+  const options = analysis.alternatives.find((o) => o.length > 1);
+  if (options)
+    throw Error(
+      "Ambiguous spelling. Did you mean " + options.join(" or ") + "?",
+    );
+  return { ...planRequest(analysis.text, previous, legacy), analysis };
 }

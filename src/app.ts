@@ -1,3 +1,15 @@
+import { dependencies } from "./goals";
+import {
+  knowledge,
+  fresh,
+  vocabulary,
+  propose,
+  revise,
+  record,
+  imported,
+} from "./knowledge";
+import { edit } from "./conversation";
+import { tree } from "./ir";
 import "@fontsource-variable/inter/index.css";
 import "@fontsource/jetbrains-mono/400.css";
 import "./style.css";
@@ -51,6 +63,14 @@ import {
 } from "./search";
 import { remember, storage, bytes, type Entry } from "./memory";
 import { execute } from "./runner";
+let awaitingName = false;
+let learned = fresh(),
+  proposed: ReturnType<typeof propose>;
+const versions: Solution[] = [];
+const persist = () =>
+  knowledge(learned).catch(() =>
+    message("Learning is available for this session only."),
+  );
 const icons = () =>
   createIcons({
     icons: {
@@ -150,6 +170,12 @@ function modal(title: string, body: string) {
 }
 on("#close", () => dialog.close());
 const samples = [
+  "Create a function that adds two numbers.",
+  "Print the numbers from 1 to 10.",
+  "Find the second largest distinct number in an array.",
+  "inputs: [2,3] → 6; [4,5] → 20; [1,1] → 1",
+  'When I say "shout", I mean convert text to uppercase.',
+
   "Sum all positive numbers in an array.",
   "Create a function that doubles a number.",
   "Check whether a number is even.",
@@ -207,7 +233,7 @@ function settings() {
           "</button>",
       )
       .join("") +
-      "<p>Per search or resume. All modes stop at depth 6, 5,000 stagnant candidates or a 30 second safety timeout. Edited code has a separate 1.8 second timeout.</p><p>Knowledge budget 100 MB · Working memory target 128 MB. Browser heap limits cannot be guaranteed.</p>",
+      "<p>Per search or resume. Pipeline search stops at depth 6. Numeric search uses up to 8,000 expansions. All modes pause after 5,000 stagnant candidates or a 30 second timeout. Edited code has a separate 1.8 second timeout.</p><p>Knowledge budget 100 MB · Working memory target 128 MB. Browser heap limits cannot be guaranteed.</p>",
   );
   document.querySelectorAll<HTMLElement>("[data-mode]").forEach(
     (b) =>
@@ -220,6 +246,202 @@ function settings() {
 }
 on("#mode", settings);
 on("#settings", settings);
+function searchWorker() {
+  return new Worker(new URL("./worker.ts", import.meta.url), {
+    type: "module",
+  });
+}
+function inspect(s: Solution, open = false) {
+  const a = s.analysis;
+  const section = (title: string, data: unknown) =>
+    "<details" +
+    (open ? " open" : "") +
+    "><summary>" +
+    title +
+    "</summary><pre>" +
+    esc(JSON.stringify(data, null, 2)) +
+    "</pre></details>";
+  return (
+    '<div class="inspect">Supported · ' +
+    s.actual.length +
+    " checks" +
+    (a
+      ? section(
+          "Interpretation · " + Math.round(a.confidence * 100) + "% recognized",
+          a,
+        )
+      : "") +
+    section("Task decomposition", dependencies(s.plan)) +
+    section("AST", s.plan.program ?? tree(s.plan)) +
+    section("Candidate comparison", s.comparison ?? []) +
+    section(
+      "Execution",
+      s.pairs.map(([input, expected], i) => ({
+        input,
+        expected,
+        actual: s.actual[i],
+      })),
+    ) +
+    (s.repair
+      ? section("Repair", { failure: s.diagnostic, change: s.repair })
+      : "") +
+    "</div>"
+  );
+}
+function replay(
+  entries: unknown[],
+  mapping: Record<string, string>,
+): Promise<{ prompt: string; solution: Solution }[]> {
+  return new Promise((resolve, reject) => {
+    const checker = searchWorker();
+    const stop = () => {
+      clearTimeout(timeout);
+      checker.terminate();
+    };
+    const timeout = setTimeout(() => {
+      stop();
+      reject(Error("Import timed out"));
+    }, 10000);
+    checker.onerror = () => {
+      stop();
+      reject(Error("Import failed"));
+    };
+    checker.onmessage = ({ data }) => {
+      stop();
+      if (data.error) reject(Error(data.error));
+      else resolve(data);
+    };
+    checker.postMessage({ entries, mapping, mode });
+  });
+}
+function manage() {
+  const words = Object.entries(vocabulary(learned));
+  other.insertAdjacentHTML(
+    "afterbegin",
+    '<section class="inspect"><h3>Vocabulary</h3>' +
+      words
+        .map(
+          ([w, op], i) =>
+            '<button data-forget="' +
+            i +
+            '">' +
+            esc(w) +
+            " → " +
+            esc(op) +
+            " · Delete</button>",
+        )
+        .join("") +
+      '<button id="rollback">Undo vocabulary change</button><button id="export">Export knowledge</button><label>Import knowledge <input type="file" id="import" accept=".json"></label><button id="erase">Forget all knowledge</button>' +
+      "<details><summary>Strategies · [success, failure] and history</summary><pre>" +
+      esc(JSON.stringify(learned, null, 2)) +
+      "</pre></details>" +
+      "<details><summary>Conversation versions</summary>" +
+      versions
+        .map(
+          (v, i) =>
+            '<button data-version="' +
+            i +
+            '">' +
+            (i + 1) +
+            " · " +
+            esc(v.name) +
+            "</button>",
+        )
+        .join("") +
+      "</details></section>",
+  );
+  const refresh = () => {
+    void persist();
+    controls();
+    navigate(page);
+  };
+  other.querySelectorAll<HTMLElement>("[data-forget]").forEach(
+    (b) =>
+      (b.onclick = () => {
+        revise(learned, { word: words[+b.dataset.forget!][0], op: null });
+        refresh();
+      }),
+  );
+  other.querySelectorAll<HTMLElement>("[data-version]").forEach(
+    (b) =>
+      (b.onclick = () => {
+        const i = +b.dataset.version!,
+          v = versions[i];
+        versions.splice(i);
+        openFile(v);
+        context = v.plan;
+        navigate("Editor");
+      }),
+  );
+  on("#rollback", () => {
+    learned.changes.pop();
+    refresh();
+  });
+  on("#erase", () => {
+    if (confirm("Delete saved solutions, vocabulary and learning history?")) {
+      memory = [];
+      versions.length = 0;
+      learned = fresh();
+      void storage([]);
+      refresh();
+    }
+  });
+  on("#export", () => {
+    const a = document.createElement("a");
+    a.download = "rey-knowledge.json";
+    a.href = URL.createObjectURL(new Blob([show({ ...learned, memory })]));
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  const field = other.querySelector<HTMLInputElement>("#import")!;
+  field.onchange = async () => {
+    try {
+      const file = field.files?.[0];
+      if (!file) return;
+      if (file.size > 16000000) throw Error("Import too large");
+      const data = JSON.parse(await file.text());
+      const changes = imported(
+        show({ version: data.version, changes: data.changes }),
+      );
+      const next = structuredClone(learned);
+      changes.forEach((r) => revise(next, r));
+      const entries = Array.isArray(data.memory)
+        ? data.memory.slice(0, 512)
+        : [];
+      if (
+        !confirm(
+          "Merge " +
+            changes.length +
+            " vocabulary revisions and recheck " +
+            entries.length +
+            " prompts? Imported code is ignored.",
+        )
+      )
+        return;
+      const original = learned,
+        revision = show(learned);
+      const restored = entries.length
+        ? await replay(entries, vocabulary(next))
+        : [];
+      if (original !== learned || revision !== show(learned))
+        throw Error("Knowledge changed. Retry import.");
+      for (const { solution, prompt } of restored.reverse())
+        memory = remember(memory, solution, prompt);
+      learned = next;
+      refresh();
+      await storage(memory);
+      alert(
+        "Reverified " +
+          restored.length +
+          " of " +
+          entries.length +
+          " programs. Context-dependent or unmatched plans were skipped.",
+      );
+    } catch (e) {
+      alert(String(e));
+    }
+  };
+}
 function navigate(next: string) {
   page = next;
   document.body.classList.toggle("editing", page === "Editor");
@@ -248,7 +470,7 @@ function navigate(next: string) {
         "Searches without a match": failures,
         "Verified memory hits": reuses,
         "Stored solutions": memory.length,
-        "Knowledge bytes": bytes(memory),
+        "Knowledge bytes": bytes(memory) + bytes(learned),
         "Estimated JS heap": heap
           ? (heap.usedJSHeapSize / 1e6).toFixed(1) + " MB"
           : "Unavailable",
@@ -296,6 +518,7 @@ function navigate(next: string) {
         navigate("Editor");
       }),
   );
+  if (page === "Knowledge") manage();
 }
 document
   .querySelectorAll<HTMLElement>("[data-page]")
@@ -304,6 +527,8 @@ on("#workspace", () => navigate("Files"));
 on("#history", () => navigate("Knowledge"));
 on("#file", () => navigate("Files"));
 function openFile(s: Solution, time = 0) {
+  runnerId++;
+  failed = false;
   current = s;
   $("#filename").textContent = s.name + ".js";
   editor.dispatch({
@@ -391,10 +616,14 @@ async function run(value?: string) {
     const x = preview ? JSON.parse(value) : null;
     if (preview && (!valid(x) || kind(x) !== current.plan.input))
       throw Error("Expected " + current.plan.input);
+    const arity = current.plan.program?.params.length ?? 1;
+    if (preview && arity > 1 && x.length !== arity)
+      throw Error("Expected " + arity + " arguments");
     const r = await execute(
       code(),
       current.name,
       preview ? [x] : current.pairs.map((p) => p[0]),
+      current.plan.program?.params.length,
     );
     if (id !== runnerId) return;
     if (
@@ -432,15 +661,17 @@ on("#repair", () => {
   if (!current || worker) return;
   const { plan, pairs } = current;
   navigate("Agent");
-  const prompt =
-    "Regenerate " +
-    current.name +
-    ".js from the verified plan and rerun its tests.";
+  const prompt = "Repair " + current.name + ".js and rerun its tests.";
   message(prompt, true);
   pending = {
     prompt,
     job: {
       task: { plan, input: plan.input, pairs },
+      failure: {
+        source: code().slice(0, 12001),
+        actual: actual as Solution["actual"],
+        error: failed ? logs[0] : undefined,
+      },
       mode,
       skip: 0,
       memory: memory.map((e) => e.plan),
@@ -490,7 +721,8 @@ function controls() {
     : pending
       ? "Paused"
       : "Ready";
-  $("#disk").textContent = (bytes(memory) / 1e6).toFixed(3) + " / 100 MB";
+  $("#disk").textContent =
+    ((bytes(memory) + bytes(learned)) / 1e6).toFixed(3) + " / 100 MB";
 }
 function halt() {
   worker?.terminate();
@@ -507,6 +739,9 @@ on("#new", () => {
   pending = undefined;
   halt();
   context = undefined;
+  versions.length = 0;
+  awaitingName = false;
+  proposed = undefined;
   chat.innerHTML = "";
   input.value = "";
   navigate("Agent");
@@ -522,14 +757,81 @@ function submit(prompt = input.value.trim()) {
   input.value = "";
   message(esc(prompt), true);
   try {
-    const task = parse(prompt, context);
+    if (awaitingName) {
+      awaitingName = false;
+      if (/^cancel$/i.test(prompt)) {
+        message("Rename cancelled.");
+        return;
+      }
+      if (/^[a-zA-Z_$][\w$]*$/.test(prompt)) prompt = "rename it to " + prompt;
+    }
+    if (proposed) {
+      const rule = proposed;
+      proposed = undefined;
+      if (/^(yes|confirm)[.!]?$/i.test(prompt)) {
+        revise(learned, rule);
+        void persist();
+        message("Mapped " + esc(rule.word) + " to " + esc(rule.op) + ".");
+        return;
+      }
+      if (/^no[.!]?$/i.test(prompt)) {
+        message("Mapping discarded.");
+        return;
+      }
+    }
+    proposed = propose(prompt);
+    if (proposed) {
+      message(
+        "Use “" +
+          esc(proposed.word) +
+          "” to " +
+          esc(graph[proposed.op].description) +
+          "? Reply yes or no.",
+      );
+      return;
+    }
+    if (context && current) {
+      if (/^explain (?:it|how (?:this|it) works)[.?!]?$/i.test(prompt)) {
+        message(inspect(current, true));
+        return;
+      }
+      if (/^undo(?: the last change)?[.!]?$/i.test(prompt)) {
+        const prior = versions.pop();
+        if (!prior) {
+          message("No earlier version in this conversation.");
+          return;
+        }
+        openFile(prior);
+        context = prior.plan;
+        message("Restored " + esc(prior.name) + ".");
+        return;
+      }
+      if (/^fix (?:the )?failing test[.!]?$/i.test(prompt)) {
+        if (
+          !failed &&
+          !actual.some((v, i) => show(v) !== show(current!.pairs[i][1]))
+        ) {
+          message("Run the edited program first to collect a failure.");
+          return;
+        }
+        $("#repair").click();
+        return;
+      }
+    }
+    const task =
+      edit(prompt, context ? current : undefined) ??
+      parse(prompt, context, vocabulary(learned));
     pending = {
       prompt,
       job: { task, memory: memory.map((e) => e.plan), mode, skip: 0 },
     };
     start();
   } catch (e) {
-    message(esc((e as Error).message));
+    const why = (e as Error).message;
+    awaitingName = why.startsWith("Ambiguous name");
+    message(esc(why));
+    record(learned, "command", prompt);
+    void persist();
   }
 }
 on("#send", () => submit());
@@ -544,9 +846,7 @@ function start() {
   const { prompt, job } = pending,
     offset = job.skip;
   job.mode = mode;
-  worker = new Worker(new URL("./worker.ts", import.meta.url), {
-    type: "module",
-  });
+  worker = searchWorker();
   controls();
   const progress = message("Searching typed programs…");
   timer = window.setTimeout(() => {
@@ -579,6 +879,14 @@ function start() {
     runs++;
     attempts += r.tried - offset;
     execs += r.executed;
+    record(
+      learned,
+      job.failure ? "repair" : job.task.plan ? "command" : "examples",
+      prompt,
+      "solution" in r ? r.solution.plan : undefined,
+      "solution" in r ? r.solution.repair : undefined,
+    );
+    void persist();
     if ("reason" in r) {
       failures++;
       job.skip = r.tried;
@@ -591,12 +899,16 @@ function start() {
     halt();
     const s = r.solution;
     if (s.reused) reuses++;
+    if (context && current) {
+      versions.push(current);
+      if (versions.length > 32) versions.shift();
+    }
     context = s.plan;
     memory = remember(memory, s, prompt);
     controls();
     openFile(s, r.elapsed);
     const ops =
-      s.plan.ops.map((op) => graph[op].description).join(", then ") ||
+      s.plan.ops.map((op) => graph[op]?.description ?? op).join(", then ") ||
       "return the input";
     const steps = [
       job.task.plan
@@ -636,7 +948,8 @@ function start() {
         s.name +
         '.js<span class="grow"></span>' +
         icon("arrow-up-right") +
-        "</button>",
+        "</button>" +
+        inspect(s),
     );
     reply.querySelector("button")!.onclick = () => {
       openFile(s);
@@ -659,6 +972,7 @@ navigate("Agent");
 async function boot() {
   try {
     memory = await storage();
+    learned = await knowledge();
   } catch {
     message("IndexedDB unavailable. Working in memory.");
   }
