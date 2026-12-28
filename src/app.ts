@@ -182,6 +182,7 @@ const samples = [
   "Find the largest number in an array.",
   "Reverse a string.",
   "Sum positive even numbers in an array then double the result.",
+  "Build a function named checkout with parameters qty and price calculate subtotal as qty times price then calculate discount as subtotal times 0.1 then return subtotal minus discount.",
   "2 → 5; 3 → 7; -1 → -1",
 ];
 function examples() {
@@ -907,16 +908,22 @@ function start() {
     memory = remember(memory, s, prompt);
     controls();
     openFile(s, r.elapsed);
-    const ops =
-      s.plan.ops.map((op) => graph[op]?.description ?? op).join(", then ") ||
-      "return the input";
+    const helpers =
+      s.plan.program?.body.filter((step) => step.do === "helper") ?? [];
+    const ops = helpers.length
+      ? "combine " + helpers.map((h) => h.name).join(", ")
+      : s.plan.ops.map((op) => graph[op]?.description ?? op).join(", then ") ||
+        "return the input";
     const steps = [
       job.task.plan
         ? "Parsed " + job.task.input + " input"
         : "Read " + s.pairs.length + " examples",
+      ...helpers.map((h) => "Plan " + h.name + " → " + h.id),
       s.reused
         ? "Reused a verified plan"
-        : "Composed " + (s.plan.ops.join(" → ") || "identity"),
+        : helpers.length
+          ? "Connected helpers in " + s.name
+          : "Composed " + (s.plan.ops.join(" → ") || "identity"),
       "Generated JavaScript",
       "Passed all " + s.pairs.length + " tests",
     ];

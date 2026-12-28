@@ -2,7 +2,7 @@
 
 A local TypeScript coding workspace for JavaScript functions with zero, one or multiple inputs. The engine uses grammar rules, typed composition, a reference interpreter and bounded search. It has no model weights, external AI calls, API keys, telemetry or runtime dependencies on a backend.
 
-See [Phase 2 architecture, examples and results](PHASE2.md). Open **Rey-Code.html** in a browser that allows JavaScript and blob workers to use the single-file edition.
+See [project progress](PROGRESS.md), the [roadmap](ROADMAP.md), [Phase 3.1 multi-function planning](PHASE31.md) and the [Phase 2 architecture and results](PHASE2.md). Open **Rey-Code.html** in a browser that allows JavaScript and blob workers to use the single-file edition.
 
 ## Run and verify
 

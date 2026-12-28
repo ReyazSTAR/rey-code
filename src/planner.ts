@@ -1,3 +1,4 @@
+import { decompose, namedStages } from "./decompose";
 import { formula } from "./goals";
 import {
   type Plan,
@@ -106,7 +107,9 @@ export function planRequest(
   );
   const name = header?.[1];
   if (header) s = s.slice(header[0].length);
-  // Retain the original graph pipeline for unary compositions.
+  const stages = namedStages(s, name ?? "calculate");
+  if (stages) return programTask(stages);
+  // Parse each clause with the existing type checks before extraction.
   if (
     !/["']/.test(s) &&
     !s.startsWith("say ") &&
@@ -117,6 +120,15 @@ export function planRequest(
     let task = planRequest(first, previous, legacy);
     for (const next of rest)
       task = planRequest("then " + next, task.plan, legacy);
+    if (
+      task.plan &&
+      rest.length >= 2 &&
+      !task.plan.ops.slice(0, -1).some((op) => op === "min" || op === "max")
+    ) {
+      const p = expand(task.plan);
+      if (name) p.name = identifier(name);
+      return programTask(decompose(p));
+    }
     if (name && task.plan)
       return programTask({ ...expand(task.plan), name: identifier(name) });
     return task;
@@ -185,7 +197,7 @@ export function planRequest(
     return programTask(p);
   }
   const arithmetic = formula(s, name ?? "calculate");
-  if (arithmetic) return programTask(arithmetic);
+  if (arithmetic) return programTask(decompose(arithmetic));
   const result = (
     label: string,
     value: Expr,

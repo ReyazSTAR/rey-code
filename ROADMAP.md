@@ -2,6 +2,8 @@
 
 Phase 3 aims to improve how Rey Code solves programming problems through symbolic reasoning, reusable abstractions and controlled experiments. Start with [PROGRESS.md](PROGRESS.md). Read the shared rules and the requested milestone. Work on one milestone per task.
 
+Use numbered milestones in the form **Phase 3.1**, **Phase 3.2** and so on. The former lettered milestones A through G correspond to 3.2 through 3.8 in order.
+
 ## Shared rules
 
 - Extend the Phase 2 implementation. Preserve existing tests, IndexedDB knowledge, mobile layout, offline operation and standalone HTML delivery.
@@ -11,7 +13,11 @@ Phase 3 aims to improve how Rey Code solves programming problems through symboli
 - Keep generated strategies declarative and reversible. They cannot change application source, isolation, budgets, permissions, benchmarks, expected answers or promotion criteria. No unrestricted self-modification.
 - Establish a baseline before changes. Add independent checks for new behavior and run the relevant commands in PROGRESS.md. Update that file with evidence and remaining gaps. Commit verified work. When pushing to main, preserve history, avoid force pushes and verify the remote commit.
 
-## 3A — Symbolic reasoning and algorithm synthesis
+## 3.1 — Problem decomposition and multi-function planning
+
+Split supported formulas and pipelines into helper functions, resolve named dependencies and share intermediate results. Verify generated JavaScript against the interpreter and test independent inputs. See the [examples and limits](PHASE31.md).
+
+## 3.2 — Symbolic reasoning and algorithm synthesis
 
 **Goal.** Solve unfamiliar tasks by combining typed operations. Begin with the parser, planner, goal graph, IR, interpreter and search worker.
 
@@ -24,7 +30,7 @@ Phase 3 aims to improve how Rey Code solves programming problems through symboli
 
 Include unfamiliar compositions such as averaging squared distinct positives, finding the three largest distinct evens, counting words above a length threshold, reversing each word in place, grouping numbers by sign and averaging only valid numbers. Record unsupported cases individually.
 
-## 3B — Discover and reuse abstractions
+## 3.3 — Discover and reuse abstractions
 
 **Goal.** Extract reusable operations from verified programs.
 
@@ -34,7 +40,7 @@ Include unfamiliar compositions such as averaging squared distinct positives, fi
 
 **Verify.** Learn a parameterized mapping from several different multipliers, then try unseen multipliers and another operation family. Compare correctness and search work with reuse enabled and disabled. Reject misleading similarities.
 
-## 3C — Autonomous debugging
+## 3.4 — Autonomous debugging
 
 **Goal.** Repair defects while preserving unrelated code.
 
@@ -42,9 +48,9 @@ Include unfamiliar compositions such as averaging squared distinct positives, fi
 - Try variable, operator, constant, branch, loop and subtree edits, including statement insertion, deletion and safe reordering. Rank by correctness, regressions, edit size, complexity and execution cost.
 - Rerun regression tests and newly generated adversarial cases before accepting changes. Label restoration separately from targeted repair.
 
-**Verify.** Test off-by-one loops, incorrect comparisons, missing returns, wrong accumulators or variables, empty-input guards and broken event listeners. Use a fixture for event handling until 3E provides integrated previews.
+**Verify.** Test off-by-one loops, incorrect comparisons, missing returns, wrong accumulators or variables, empty-input guards and broken event listeners. Use a fixture for event handling until 3.6 provides integrated previews.
 
-## 3D — Controlled strategy improvement
+## 3.5 — Controlled strategy improvement
 
 **Goal.** Make improvements measurable, explainable and reversible.
 
@@ -55,7 +61,7 @@ Include unfamiliar compositions such as averaging squared distinct positives, fi
 
 **Verify.** Exercise all modes, reject unsafe and regressing configurations, restore the prior version after reload and demonstrate that evaluation criteria cannot be changed by a strategy. Report a neutral or negative result when no candidate improves the baseline.
 
-## 3E — Multi-file projects and isolated preview
+## 3.6 — Multi-file projects and isolated preview
 
 **Goal.** Generate and edit interconnected HTML, CSS, JavaScript, JSON and text files.
 
@@ -65,7 +71,7 @@ Include unfamiliar compositions such as averaging squared distinct positives, fi
 
 **Verify.** Test a calculator, to-do list, unit converter, temperature converter, stopwatch, countdown, quiz, expense tracker, notes app and statistics calculator. Vary requirements and test behavior through clicks, keyboard input and forms. Test round trips, isolation, timeouts and event repair. Document browser limitations.
 
-## 3F — Memory, conversation and interface
+## 3.7 — Memory, conversation and interface
 
 **Goal.** Preserve knowledge and user intent across sessions and edits.
 
@@ -75,7 +81,7 @@ Include unfamiliar compositions such as averaging squared distinct positives, fi
 
 **Verify.** Build an average function, exclude negatives, handle empty input, rename it, add a page and reset button, explain it, then undo only the interface edit. Check reload, migration, storage pressure, malformed imports, project separation and mobile usability.
 
-## 3G — Independent evaluation and delivery
+## 3.8 — Independent evaluation and delivery
 
 **Goal.** Establish what improved and document what remains unsupported.
 

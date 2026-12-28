@@ -69,6 +69,10 @@ export function* repairs(
   const p = expand(task.plan),
     end = p.body.at(-1);
   if (end?.do !== "return") return;
+  if (p.body.some((s) => s.do === "helper")) {
+    yield { plan: task.plan, reason: "Restore verified functions" };
+    return;
+  }
   const target = end.value,
     match = f.source.match(/\breturn\s+([^;\n}]+)/);
   if (!match) return;

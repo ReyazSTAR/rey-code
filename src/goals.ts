@@ -44,7 +44,11 @@ export function dependencies(plan: Plan) {
   function walk(body: Statement[], parents: number[]) {
     for (const s of body) {
       if ("value" in s) {
-        const id = node(s.do, "statement", [...parents, expr(s.value)]);
+        const id = node(
+          s.do === "helper" ? s.id + " = " + s.name : s.do,
+          "statement",
+          [...parents, expr(s.value)],
+        );
         if ("id" in s) bindings.set(s.id, id);
       } else {
         const id =
@@ -83,7 +87,15 @@ export function formula(text: string, name: string): Program | undefined {
     .map(identifier);
   if (ids.length > 6 || new Set(ids).size !== ids.length)
     throw Error("Unsupported parameters");
-  const tokens = m[2]
+  return {
+    name,
+    params: ids.map((id) => ({ id, type: "number" })),
+    body: [{ do: "return", value: arithmeticExpression(m[2], ids) }],
+  };
+}
+
+export function arithmeticExpression(text: string, ids: string[]): Expr {
+  const tokens = text
     .replace(/multiplied by/g, "times")
     .replace(/divided by/g, "/")
     .split(" ");
@@ -123,9 +135,5 @@ export function formula(text: string, name: string): Program | undefined {
     }
     return e;
   }
-  return {
-    name,
-    params: ids.map((id) => ({ id, type: "number" })),
-    body: [{ do: "return", value: read() }],
-  };
+  return read();
 }

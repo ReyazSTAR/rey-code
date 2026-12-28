@@ -8,6 +8,7 @@ export type Expr =
   | { condition: Expr; yes: Expr; no: Expr };
 export type Statement =
   | { do: "return"; value: Expr }
+  | { do: "helper"; id: string; name: string; value: Expr }
   | { do: "print"; value: Expr }
   | { do: "let" | "const" | "set"; id: string; value: Expr }
   | { do: "if" | "while"; test: Expr; body: Statement[] }
@@ -179,6 +180,10 @@ export function executeProgram(p: Program, x: Value) {
   return result ? result.v : logs.length === 1 ? logs[0] : logs;
 }
 export function emitProgram(p: Program) {
+  const helpers: string[] = [];
+  const reserved = new Set([p.name, ...p.params.map((a) => a.id)]);
+  for (const s of p.body) if ("id" in s) reserved.add(s.id);
+  const references = new Set<string>();
   const types = new Map<string, string>(),
     inferred = new Map<Expr, string>(),
     constants = new Set<string>();
@@ -195,6 +200,7 @@ export function emitProgram(p: Program) {
       code = show(e.literal);
     } else if ("ref" in e) {
       code = identifier(e.ref);
+      references.add(code);
       type = types.get(code) ?? "unknown";
       if (type === "unknown") throw Error("Unknown reference");
     } else if ("condition" in e) {
@@ -233,7 +239,19 @@ export function emitProgram(p: Program) {
     return body
       .map((s) => {
         if ("value" in s) {
-          const v = expr(s.value);
+          references.clear();
+          let v = expr(s.value);
+          if (s.do === "helper") {
+            const name = identifier(s.name);
+            if (reserved.has(name))
+              throw Error("Duplicate helper name " + name);
+            reserved.add(name);
+            const args = [...references].join(", ");
+            helpers.push(
+              "function " + name + "(" + args + ") {\n  return " + v + ";\n}",
+            );
+            v = name + "(" + args + ")";
+          }
           if (s.do === "return") return pad + "return " + v + ";";
           if (s.do === "print") return pad + "console.log(" + v + ");";
           const id = identifier(s.id);
@@ -243,10 +261,15 @@ export function emitProgram(p: Program) {
           } else {
             if (types.has(id)) throw Error("Duplicate declaration");
             types.set(id, inferred.get(s.value)!);
-            if (s.do === "const") constants.add(id);
+            if (s.do === "const" || s.do === "helper") constants.add(id);
           }
           return (
-            pad + (s.do === "set" ? "" : s.do + " ") + id + " = " + v + ";"
+            pad +
+            (s.do === "set" ? "" : s.do === "helper" ? "const " : s.do + " ") +
+            id +
+            " = " +
+            v +
+            ";"
           );
         }
         let head: string;
@@ -298,6 +321,7 @@ export function emitProgram(p: Program) {
       ";"
     );
   return (
+    helpers.map((h) => h + "\n\n").join("") +
     "function " +
     name +
     "(" +
