@@ -2,7 +2,7 @@
 
 A local TypeScript coding workspace for JavaScript functions with zero, one or multiple inputs. The engine uses grammar rules, typed composition, a reference interpreter and bounded search. It has no model weights, external AI calls, API keys, telemetry or runtime dependencies on a backend.
 
-See [Phase 2 architecture, examples and results](PHASE2.md). Open **Rey-Code.html** in a browser that allows JavaScript and blob workers to use the single-file edition.
+See [project progress](PROGRESS.md), the [roadmap](ROADMAP.md), [Phase 3.1 multi-function planning](PHASE31.md) and the [Phase 2 architecture and results](PHASE2.md). Open **Rey-Code.html** in a browser that allows JavaScript and blob workers to use the single-file edition.
 
 ## Run and verify
 
@@ -80,4 +80,4 @@ Rebuild with `npm run standalone`. Run `STANDALONE=1 npm run test:browser` to te
 
 Send `multiply each number by 4`, `multiply each number by 5` and `multiply each number by 6` separately. Then try `[[[2,3],[34,51]],[[0,-1],[0,-17]]]`. The reasoning panel identifies a learned operation when it supplies the solution. Array arithmetic is built in. The engine learns which parameterized structure to try from verified programs.
 
-Open **Knowledge** to inspect the source bindings, tests, trial candidate counts and usage. You can turn learning and reuse off, delete an operation or undo the last operation change. Verified solutions remain available with reuse turned off. See [3B measurements and limits](PROGRESS.md#3b--discover-and-reuse-abstractions).
+Open **Knowledge** to inspect the source bindings, tests, trial candidate counts and usage. You can turn learning and reuse off, delete an operation or undo the last operation change. Verified solutions remain available with reuse turned off. See [Phase 3.3 measurements and limits](PROGRESS.md#phase-33--discover-and-reuse-abstractions).

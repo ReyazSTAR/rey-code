@@ -1,5 +1,7 @@
 const aliases: Record<string, string> = {
   creative: "create",
+  calculates: "calculate",
+  computes: "compute",
   compose: "write",
   construct: "create",
   output: "print",
@@ -54,6 +56,13 @@ export function analyze(raw: string, learned: Record<string, string> = {}) {
   const words: string[] = [],
     alternatives: string[][] = [],
     ids = new Set<string>();
+  // Preserve stage names even when they coincide with a vocabulary alias.
+  if (/\bparameters?\b/i.test(raw)) {
+    for (const match of raw.matchAll(
+      /\b(?:calculates?|computes?)\s+([\w$]+)\s+as\b/gi,
+    ))
+      ids.add(match[1]);
+  }
   let naming = false,
     literal = false,
     declaring = false;
@@ -66,7 +75,8 @@ export function analyze(raw: string, learned: Record<string, string> = {}) {
     } else if (
       naming ||
       ids.has(original) ||
-      (declaring && !/^(and|that|return|returns)$/.test(word))
+      (declaring &&
+        !/^(and|that|return|returns|calculates?|computes?)$/.test(word))
     ) {
       if (declaring) ids.add(original);
       word = original;
@@ -75,7 +85,7 @@ export function analyze(raw: string, learned: Record<string, string> = {}) {
     } else {
       if (/^(named|called)$/.test(word)) naming = true;
       if (/^parameters?$/.test(word)) declaring = true;
-      if (/^returns?$/.test(word)) declaring = false;
+      if (/^(?:returns?|calculates?|computes?)$/.test(word)) declaring = false;
       if (
         !/^(seven|three|five|nine|name|sort|lower|less|only|each|minus|then|into|this|with|that|them|from|true|false|null|first|second|third|fourth|fifth|whether|tests|given|checks|keep|integers|values|upper|reversed|incremented|decremented|minimum|maximum|biggest|integer|times)$/.test(
           word,
