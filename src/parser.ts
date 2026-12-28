@@ -6,6 +6,8 @@ import {
   tree,
   interpret,
   valid,
+  validList,
+  resultValue,
   kind,
   show,
 } from "./ir";
@@ -17,6 +19,7 @@ export type Task = {
   arity?: number;
 };
 export const fixtures: Partial<Record<Kind, Pair[number][]>> = {
+  list: [[], [1, [2, 3]], [[[4]], [], 5]],
   "number[]": [
     [1, -2, 3, 4, -5],
     [-1, -2, -3],
@@ -76,15 +79,23 @@ function examples(s: string): Task {
     pairs.length > 32 ||
     pairs.some(
       (p) =>
-        !Array.isArray(p) || p.length !== 2 || !p.every(valid) || p[0] === null,
+        !Array.isArray(p) ||
+        p.length !== 2 ||
+        (!valid(p[0]) && !validList(p[0])) ||
+        !resultValue(p[1]) ||
+        p[0] === null,
     )
   )
     throw Error(
-      "Unsupported examples. Supply up to 32 pairs of numbers, strings, booleans or numeric arrays.",
+      "Unsupported examples. Supply up to 32 pairs. Inputs may be numbers, strings, booleans or bounded lists.",
     );
-  const input = kind(pairs[0][0]);
+  const input = pairs.some(([x]) => kind(x) === "list")
+    ? "list"
+    : kind(pairs[0][0]);
   if (
-    pairs.some(([x]) => kind(x) !== input) ||
+    pairs.some(([x]) =>
+      input === "list" ? !Array.isArray(x) : kind(x) !== input,
+    ) ||
     new Set(pairs.filter((p) => p[1] !== null).map((p) => kind(p[1]))).size > 1
   )
     throw Error("Unsupported mixed types.");
@@ -226,6 +237,7 @@ export function parse(
     const task = examples(multi[1]),
       first = task.pairs[0][0];
     if (
+      task.input !== "number[]" ||
       !Array.isArray(first) ||
       first.length < 2 ||
       first.length > 6 ||

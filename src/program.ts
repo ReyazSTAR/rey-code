@@ -1,3 +1,4 @@
+import { operations } from "./operations";
 import { graph, show, valid, kind, type Kind, type Value } from "./ir";
 export type Expr =
   | { literal: Value }
@@ -25,7 +26,7 @@ export const call = (call: string, ...args: Expr[]): Expr => ({ call, args });
 export function identifier(s: string) {
   if (
     !/^[a-zA-Z_$][\w$]{0,39}$/.test(s) ||
-    /^(arguments|eval|console|Math|Object|Number|Array|Set|String|undefined|NaN|Infinity|await|yield|constructor|result\d+|__.*)$/.test(
+    /^(arguments|eval|console|Math|Object|Number|Array|Set|Map|RangeError|TypeError|String|undefined|NaN|Infinity|await|yield|constructor|result\d+|__.*)$/.test(
       s,
     )
   )
@@ -43,7 +44,7 @@ type Op = {
   apply: (...a: any[]) => any;
   emit: (...a: string[]) => string;
 };
-const ops: Record<string, Op> = {};
+const ops: Record<string, Op> = { ...operations };
 for (const [name, fn] of Object.entries({
   "+": (x: number, y: number) => x + y,
   "-": (x: number, y: number) => x - y,

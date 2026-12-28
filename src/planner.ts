@@ -1,3 +1,4 @@
+import { algorithm } from "./algorithms";
 import { decompose, namedStages } from "./decompose";
 import { formula } from "./goals";
 import {
@@ -7,6 +8,7 @@ import {
   type Value,
   interpret,
   valid,
+  resultValue,
   nameOf,
 } from "./ir";
 import {
@@ -59,7 +61,8 @@ export function programTask(program: Program, inputs?: Value[]): Task {
         )
       : (fixtures[input] ?? [null]);
   const pairs = inputs.map((x) => [x, interpret(plan, x)] as Pair);
-  if (pairs.some(([, v]) => !valid(v))) throw Error("Unsupported output size");
+  if (pairs.some(([, v]) => !resultValue(v)))
+    throw Error("Unsupported output size");
   return { plan, input, pairs };
 }
 export function expand(p: Plan): Program {
@@ -107,6 +110,8 @@ export function planRequest(
   );
   const name = header?.[1];
   if (header) s = s.slice(header[0].length);
+  const request = algorithm(s, name);
+  if (request) return programTask(request.program, request.inputs);
   const stages = namedStages(s, name ?? "calculate");
   if (stages) return programTask(stages);
   // Parse each clause with the existing type checks before extraction.
@@ -139,6 +144,27 @@ export function planRequest(
   if (continuation && !previous)
     throw Error("Ambiguous request. Start with a function first.");
   const clause = continuation ? s.slice(5) : s;
+  if (continuation && previous) {
+    const reductions = new Map<string, string[]>([
+      ["average", ["mean"]],
+      ["mean", ["mean"]],
+      ["median", ["ascending", "middle", "mean"]],
+      ["mode", ["histogram", "mostFrequent"]],
+      ["reverse the array", ["reverseArray"]],
+      ["sort", ["ascending"]],
+      ["deduplicate", ["distinct"]],
+    ]);
+    const ops = reductions.get(
+      clause.replace(/^(?:find |calculate )?(?:the )?/, ""),
+    );
+    if (ops) {
+      const p = expand(previous),
+        end = p.body.at(-1);
+      if (end?.do !== "return") throw Error("Unsupported continuation");
+      for (const op of ops) end.value = call(op, end.value);
+      return programTask(decompose(p));
+    }
+  }
   const mapping = clause.match(
     /^(?:multiply each (?:number|element|item)(?: in (?:an |the )?array)? by (-?\d+(?:\.\d+)?)|(add|subtract) (-?\d+(?:\.\d+)?) (?:to|from) each (?:number|element|item)(?: in (?:an |the )?array)?)$/,
   );

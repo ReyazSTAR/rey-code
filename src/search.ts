@@ -1,3 +1,5 @@
+import { synthesize, measurements } from "./synthesis";
+import { operations, domains } from "./operations";
 import { applications, mappings, type Abstraction } from "./abstractions";
 import { repairs, diagnose, type Failure } from "./repair";
 import { expressions } from "./enumerate";
@@ -8,7 +10,7 @@ import {
   graph,
   kind,
   show,
-  valid,
+  resultValue as valid,
   interpret,
   javascript,
   nameOf,
@@ -30,7 +32,10 @@ export type Job = {
   rules?: Abstraction[];
   evidence?: Task["pairs"][];
 };
-export function* enumerate({ task, memory }: Job): Generator<Plan> {
+export function* enumerate(
+  { task, memory }: Job,
+  work = measurements(),
+): Generator<Plan> {
   const { input, plan, pairs } = task;
   if (plan?.program) {
     yield plan;
@@ -42,6 +47,28 @@ export function* enumerate({ task, memory }: Job): Generator<Plan> {
       if (
         p &&
         p.params.length === (task.arity ?? 1) &&
+        entry.input === input &&
+        (task.arity
+          ? p.params.every((a) => a.type === "number")
+          : p.params[0].type === input) &&
+        entry.ops.some(
+          (op) => Object.hasOwn(operations, op) || op === "choose",
+        ) &&
+        entry.ops.every(
+          (op) =>
+            Object.hasOwn(operations, op) ||
+            Object.hasOwn(graph, op) ||
+            ["choose", "return", "helper", "<", ">", "*", "+", "-"].includes(
+              op,
+            ),
+        )
+      ) {
+        yield entry;
+        continue;
+      }
+      if (
+        p &&
+        p.params.length === (task.arity ?? 1) &&
         p.params.every((a) => a.type === "number") &&
         (task.arity || input === "number") &&
         entry.ops.every((o) => ["+", "-", "*", "/", "return"].includes(o))
@@ -49,6 +76,7 @@ export function* enumerate({ task, memory }: Job): Generator<Plan> {
         yield entry;
     }
   if (task.arity) {
+    yield* synthesize(task, memory, work);
     yield* expressions(task, memory);
     return;
   }
@@ -112,6 +140,7 @@ export function* enumerate({ task, memory }: Job): Generator<Plan> {
   }
   for (let d = 0; d <= 6; d++) {
     yield* walk({ input, ops: [] }, input, d);
+    if (d === 1) yield* synthesize(task, memory, work);
     if (d === 2 && input === "number" && typeof target === "number")
       yield* expressions(task, memory);
   }
@@ -143,6 +172,7 @@ export function run(job: Job, report: (n: number) => void) {
     );
   let repair: string | undefined;
   const matches = new WeakMap<Plan, { id: string; n: number }>();
+  const work = measurements();
   const usage: Record<string, number> = {};
   function* candidates() {
     if (job.failure && job.task.plan) {
@@ -165,7 +195,7 @@ export function run(job: Job, report: (n: number) => void) {
       yield plan;
     }
     let frontier: Plan[] = [];
-    for (const p of enumerate(job)) {
+    for (const p of enumerate(job, work)) {
       frontier.push(p);
       if (frontier.length === 12) {
         yield* frontier.sort((a, b) => cost(a) - cost(b));
@@ -180,7 +210,7 @@ export function run(job: Job, report: (n: number) => void) {
     usage,
     elapsed: performance.now() - started,
   });
-  for (const plan of candidates()) {
+  candidateLoop: for (const plan of candidates()) {
     if (tried < job.skip) {
       tried++;
       continue;
@@ -193,7 +223,12 @@ export function run(job: Job, report: (n: number) => void) {
     if (match) usage[match.id] = (usage[match.id] ?? 0) + 1;
     let score = 0;
     for (const [x, y] of pairs) {
-      const v = interpret(plan, x);
+      let v: Value;
+      try {
+        v = interpret(plan, x);
+      } catch {
+        continue candidateLoop;
+      }
       if (valid(v) && show(v) === show(y)) score++;
     }
     if (comparison.length < 6 || score > best)
@@ -230,7 +265,24 @@ export function run(job: Job, report: (n: number) => void) {
       const v = plan.program ? fn(...argsFor(plan.program, x)) : fn(x);
       return v === undefined ? (logs.length === 1 ? logs[0] : [...logs]) : v;
     });
-    if (actual.every((v, i) => valid(v) && show(v) === show(pairs[i][1])))
+    if (actual.every((v, i) => valid(v) && show(v) === show(pairs[i][1]))) {
+      const reused = job.memory.some((m) => show(m) === show(plan));
+      const builtins = plan.ops.filter(
+        (op) => Object.hasOwn(operations, op) || Object.hasOwn(graph, op),
+      );
+      const origin = match
+        ? "Learned abstraction"
+        : reused
+          ? "Verified reuse"
+          : plan.ops.join() === "gcd,commonMultiple,return"
+            ? "Built-in composition"
+            : builtins.length === 1 &&
+                !plan.ops.includes("recurrence") &&
+                plan.ops.every((o) => o === "return" || builtins.includes(o))
+              ? "Built-in operation"
+              : job.task.plan
+                ? "Planned composition"
+                : "Synthesized from examples";
       return {
         ...stats(),
         solution: {
@@ -244,9 +296,26 @@ export function run(job: Job, report: (n: number) => void) {
           plan,
           pairs,
           actual,
-          reused: job.memory.some((m) => show(m) === show(plan)),
+          reused,
+          origin,
+          builtins,
+          work,
+          goal: {
+            input: job.task.input,
+            arity: plan.program?.params.length ?? 1,
+            output: kind(pairs.find(([, y]) => y !== null)?.[1] ?? null),
+            success:
+              "Match all " +
+              pairs.length +
+              " checks in interpreter and JavaScript",
+            constraints: builtins.flatMap(
+              (op) => domains[op as keyof typeof operations] ?? [],
+            ),
+            requiredSteps: job.task.plan?.ops ?? [],
+          },
         },
       };
+    }
   }
   return { ...stats(), reason: "Unsupported within the search space" };
 }

@@ -56,7 +56,15 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { javascript } from "@codemirror/lang-javascript";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { parse } from "./parser";
-import { graph, show, kind, valid, type Plan } from "./ir";
+import {
+  graph,
+  show,
+  kind,
+  valid,
+  validList,
+  resultValue,
+  type Plan,
+} from "./ir";
 import {
   modes,
   type Mode,
@@ -237,7 +245,7 @@ function settings() {
           "</button>",
       )
       .join("") +
-      "<p>Per search or resume. Pipeline search stops at depth 6. Numeric search uses up to 8,000 expansions. All modes pause after 5,000 stagnant candidates or a 30 second timeout. Edited code has a separate 1.8 second timeout.</p><p>Knowledge budget 100 MB · Working memory target 128 MB. Browser heap limits cannot be guaranteed.</p>",
+      "<p>Per search or resume. Pipeline search stops at depth 6. Typed example search explores up to 1,800 transitions, with up to 160 states per layer. Numeric expression search uses up to 8,000 expansions. All modes pause after 5,000 stagnant candidates or a 30 second timeout. Edited code has a separate 1.8 second timeout.</p><p>Knowledge budget 100 MB · Working memory target 128 MB. Browser heap limits cannot be guaranteed.</p>",
   );
   document.querySelectorAll<HTMLElement>("[data-mode]").forEach(
     (b) =>
@@ -276,6 +284,14 @@ function inspect(s: Solution, open = false) {
         )
       : "") +
     (s.abstraction ? section("Learned operation", s.abstraction) : "") +
+    (s.goal
+      ? section("Goal and search evidence", {
+          origin: s.origin,
+          builtins: s.builtins,
+          ...s.goal,
+          ...s.work,
+        })
+      : "") +
     section("Task decomposition", dependencies(s.plan)) +
     section("AST", s.plan.program ?? tree(s.plan)) +
     section("Candidate comparison", s.comparison ?? []) +
@@ -605,7 +621,7 @@ function render() {
     s = current;
   if (!s) return;
   const pass = actual.map(
-    (v, i) => valid(v) && show(v) === show(s.pairs[i]?.[1]),
+    (v, i) => resultValue(v) && show(v) === show(s.pairs[i]?.[1]),
   );
   $("#repair").hidden = !failed && !pass.includes(false);
   $("#count").textContent = actual.length
@@ -657,7 +673,12 @@ async function run(value?: string) {
     preview = value !== undefined;
   try {
     const x = preview ? JSON.parse(value) : null;
-    if (preview && (!valid(x) || kind(x) !== current.plan.input))
+    if (
+      preview &&
+      (current.plan.input === "list"
+        ? !validList(x)
+        : !valid(x) || kind(x) !== current.plan.input)
+    )
       throw Error("Expected " + current.plan.input);
     const arity = current.plan.program?.params.length ?? 1;
     if (preview && arity > 1 && x.length !== arity)
@@ -670,11 +691,11 @@ async function run(value?: string) {
     );
     if (id !== runnerId) return;
     if (
-      !r.actual.every(valid) ||
+      !r.actual.every(resultValue) ||
       r.actual.length !== (preview ? 1 : current.pairs.length)
     )
       throw Error(
-        "Expected a finite number, string, boolean, null or numeric array for each result.",
+        "Expected a finite scalar, null, numeric array or bounded dictionary for each result.",
       );
     if (preview) {
       if (tab !== "Preview") return;
@@ -991,6 +1012,7 @@ function start() {
       job.task.plan
         ? "Parsed " + job.task.input + " input"
         : "Read " + s.pairs.length + " examples",
+      s.origin,
       ...helpers.map((h) => "Plan " + h.name + " → " + h.id),
       s.abstraction
         ? "Applied learned " +

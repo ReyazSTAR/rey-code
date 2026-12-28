@@ -87,7 +87,7 @@ export function analyze(raw: string, learned: Record<string, string> = {}) {
       if (/^parameters?$/.test(word)) declaring = true;
       if (/^(?:returns?|calculates?|computes?)$/.test(word)) declaring = false;
       if (
-        !/^(seven|three|five|nine|name|sort|lower|less|only|each|minus|then|into|this|with|that|them|from|true|false|null|first|second|third|fourth|fifth|whether|tests|given|checks|keep|integers|values|upper|reversed|incremented|decremented|minimum|maximum|biggest|integer|times)$/.test(
+        !/^(multiple|seven|three|five|nine|name|sort|lower|less|only|each|minus|then|into|this|with|that|them|from|true|false|null|first|second|third|fourth|fifth|whether|tests|given|checks|keep|integers|values|upper|reversed|incremented|decremented|minimum|maximum|biggest|integer|times)$/.test(
           word,
         ) &&
         !vocab.includes(word) &&

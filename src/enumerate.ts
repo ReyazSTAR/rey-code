@@ -9,7 +9,9 @@ export function* expressions(task: Task, memory: Plan[]): Generator<Plan> {
     id: "x" + i,
     type: "number" as const,
   }));
-  const rows = pairs.map(([x]) => (Array.isArray(x) ? x : [x as number]));
+  const rows = pairs.map(([x]) =>
+    Array.isArray(x) ? (x as number[]) : [x as number],
+  );
   const envs = rows.map((row) =>
     Object.fromEntries(params.map(({ id }, i) => [id, row[i]])),
   );

@@ -1,15 +1,73 @@
 import { type Program, emitProgram, executeProgram } from "./program";
-export type Value = number | string | boolean | number[] | null;
-export type Kind = "number" | "number[]" | "string" | "boolean" | "null";
+export type List = (number | string | boolean | null | List)[];
+export type Value =
+  | number
+  | string
+  | boolean
+  | number[]
+  | List
+  | Record<string, number | number[]>
+  | null;
+export type Kind =
+  | "tokens"
+  | "histogram"
+  | "list"
+  | "record"
+  | "number"
+  | "number[]"
+  | "string"
+  | "boolean"
+  | "null";
 export type Pair = [Value, Value];
 export const kind = (x: Value): Kind =>
-  x === null ? "null" : Array.isArray(x) ? "number[]" : (typeof x as Kind);
+  x === null
+    ? "null"
+    : Array.isArray(x)
+      ? x.every(Number.isFinite)
+        ? "number[]"
+        : "list"
+      : typeof x === "object"
+        ? "record"
+        : (typeof x as Kind);
 export const valid = (x: unknown): x is Value =>
   x === null ||
   typeof x === "boolean" ||
   Number.isFinite(x) ||
   (typeof x === "string" && x.length <= 2048) ||
   (Array.isArray(x) && x.length <= 512 && x.every(Number.isFinite));
+export function validList(x: unknown): x is List {
+  let fuel = 512;
+  function visit(a: unknown, depth: number): boolean {
+    return (
+      Array.isArray(a) &&
+      depth <= 16 &&
+      a.length <= fuel &&
+      a.every(
+        (v) =>
+          --fuel >= 0 && (Array.isArray(v) ? visit(v, depth + 1) : valid(v)),
+      )
+    );
+  }
+  return visit(x, 0);
+}
+export function resultValue(x: unknown): x is Value {
+  if (valid(x)) return true;
+  if (
+    !x ||
+    typeof x !== "object" ||
+    Array.isArray(x) ||
+    Object.getPrototypeOf(x) !== Object.prototype
+  )
+    return false;
+  const entries = Object.entries(x);
+  return (
+    entries.length <= 2048 &&
+    entries.every(
+      ([k, v]) =>
+        k.length <= 8 && (Number.isFinite(v) || (Array.isArray(v) && valid(v))),
+    )
+  );
+}
 export const show = (x: unknown) => JSON.stringify(x);
 export type Edge = {
   from: Kind;

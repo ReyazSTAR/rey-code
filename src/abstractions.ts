@@ -214,9 +214,10 @@ function* observations(task: Task) {
   for (const [x, y] of task.pairs) {
     if (typeof x === "number" && typeof y === "number") yield [x, y];
     if (Array.isArray(x) && Array.isArray(y) && x.length === y.length)
-      for (let i = 0; i < Math.min(x.length, 4); i++) yield [x[i], y[i]];
+      for (let i = 0; i < Math.min(x.length, 4); i++)
+        yield [x[i] as number, y[i] as number];
     if (Array.isArray(x) && typeof y === "number")
-      for (const v of x.slice(0, 4)) yield [v, y];
+      for (const v of x.slice(0, 4)) yield [v as number, y];
   }
 }
 function guesses(task: Task, op: string) {
