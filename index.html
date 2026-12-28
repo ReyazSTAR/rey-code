@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>Rey Code</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="apple-touch-icon" href="/rey-192.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#101217" />
+  </head>
+  <body>
+    <header>
+      <img src="/mark.svg" width="32" alt="" />Rey Code<span
+        class="divider"
+      ></span
+      ><button id="workspace" title="Files">
+        <i data-lucide="folder-closed"></i>Workspace</button
+      ><span class="grow"></span
+      ><small id="local"
+        ><b style="background: gray; box-shadow: none"></b> On device</small
+      ><button id="mode">
+        <i data-lucide="gauge"></i><span>Balanced</span
+        ><i data-lucide="chevron-down"></i></button
+      ><button id="settings" title="Resource settings">
+        <i data-lucide="settings"></i>
+      </button>
+    </header>
+    <main>
+      <nav>
+        <button title="Agent" data-page="Agent" class="selected">
+          <i data-lucide="message-square"></i>
+        </button>
+        <button title="Files" data-page="Files">
+          <i data-lucide="files"></i>
+        </button>
+        <button title="Knowledge" data-page="Knowledge">
+          <i data-lucide="brain-circuit"></i>
+        </button>
+        <button title="Performance" data-page="Performance">
+          <i data-lucide="chart-no-axes-column"></i>
+        </button>
+        <div class="grow"></div>
+        <button title="Help" id="help">
+          <i data-lucide="circle-help"></i>
+        </button>
+      </nav>
+      <aside>
+        <div class="bar">
+          <strong id="heading">Agent</strong>
+          <div class="grow"></div>
+          <button id="history" title="Solution history">
+            <i data-lucide="history"></i></button
+          ><button id="new" title="New conversation">
+            <i data-lucide="square-pen"></i>
+          </button>
+        </div>
+        <div id="chat"></div>
+        <div id="other" hidden></div>
+        <section id="compose">
+          <textarea
+            rows="2"
+            maxlength="12000"
+            placeholder="Describe a function or paste examples…"
+            aria-label="Request"
+          ></textarea>
+          <div>
+            <button id="examples">
+              <i data-lucide="lightbulb"></i> Examples
+            </button>
+            <div class="grow"></div>
+            <button id="stop" hidden>Stop</button
+            ><button id="resume" hidden>Resume</button
+            ><button title="Send" id="send">
+              <i data-lucide="arrow-up"></i>
+            </button>
+          </div>
+        </section>
+      </aside>
+      <article>
+        <div class="bar editbar">
+          <button id="file">
+            <span class="js">JS</span><span id="filename">untitled.js</span
+            ><span id="dirty"></span>
+          </button>
+          <div class="grow"></div>
+          <button title="Copy code" id="copy"><i data-lucide="copy"></i></button
+          ><button title="Download" id="download">
+            <i data-lucide="download"></i></button
+          ><button id="run"><i data-lucide="play"></i>Run</button>
+        </div>
+        <div id="editor"></div>
+        <div id="panel">
+          <div class="bar tabs">
+            <button data-tab="Tests" class="active">
+              <i data-lucide="flask-conical"></i>Tests
+              <span id="count"></span></button
+            ><button data-tab="Console">
+              <i data-lucide="terminal"></i>Console</button
+            ><button data-tab="Preview">
+              <i data-lucide="monitor"></i>Preview
+            </button>
+            <div class="grow"></div>
+            <button
+              id="repair"
+              title="Replace edits with regenerated code and rerun tests"
+              hidden
+            >
+              Repair</button
+            ><small id="timing"></small
+            ><button id="expand" title="Toggle panel size">
+              <i data-lucide="chevrons-up-down"></i>
+            </button>
+          </div>
+          <div id="output"></div>
+        </div>
+      </article>
+    </main>
+    <footer>
+      <i data-lucide="cpu"></i>Symbolic engine <span class="divider"></span
+      ><span id="status">Initializing</span>
+      <div class="grow"></div>
+      <span id="disk"></span><span class="divider"></span
+      ><span id="cursor">Ln 1, Col 1</span> JavaScript
+    </footer>
+    <div id="mobile">
+      <button data-page="Agent">Agent</button
+      ><button data-page="Editor">Editor</button
+      ><button data-page="Files">Files</button
+      ><button data-page="Knowledge">Knowledge</button
+      ><button data-page="Performance">Stats</button>
+    </div>
+    <dialog>
+      <div class="bar">
+        <strong></strong>
+        <div class="grow"></div>
+        <button title="Close" id="close"><i data-lucide="x"></i></button>
+      </div>
+      <div id="contents"></div>
+    </dialog>
+    <script type="module" src="/src/app.ts"></script>
+  </body>
+</html>
